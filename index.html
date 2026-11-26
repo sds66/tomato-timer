@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>番茄钟 - 专注计时器</title>
+
+  <style>
+    body {
+      margin: 0;
+      min-height: 100vh;
+      padding: 40px 20px;
+      box-sizing: border-box;
+      background: #f5f7fa;
+      color: #1f2933;
+      font-family: -apple-system, "Microsoft YaHei", "Segoe UI", sans-serif;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 420px;
+      text-align: center;
+    }
+
+    h1 {
+      margin: 0 0 4px;
+      font-size: 24px;
+    }
+
+    .subtitle {
+      margin: 0 0 28px;
+      color: #667085;
+      font-size: 14px;
+    }
+
+    .card {
+      background: #ffffff;
+      border: 1px solid #e4e7ec;
+      border-radius: 16px;
+      padding: 28px 24px;
+    }
+
+    /* 模式切换按钮 */
+    .tabs {
+      display: flex;
+      gap: 8px;
+      justify-content: center;
+      margin-bottom: 28px;
+    }
+
+    .tabs button {
+      flex: 1;
+      padding: 8px 4px;
+      border: 1px solid #d0d5dd;
+      border-radius: 8px;
+      background: #ffffff;
+      color: #475467;
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    .tabs button.active {
+      background: #faece7;
+      border-color: #d85a30;
+      color: #993c1d;
+      font-weight: 500;
+    }
+
+    /* 圆形进度条：用 SVG 画圆环 */
+    .timer {
+      position: relative;
+      width: 220px;
+      height: 220px;
+      margin: 0 auto 24px;
+    }
+
+    .timer svg {
+      width: 100%;
+      height: 100%;
+      transform: rotate(-90deg); /* 让进度从12点方向开始 */
+    }
+
+    .track {
+      fill: none;
+      stroke: #e4e7ec;
+      stroke-width: 10;
+    }
+
+    .progress {
+      fill: none;
+      stroke: #d85a30;
+      stroke-width: 10;
+      stroke-linecap: round;
+      /* 周长 = 2 * π * 95 ≈ 596.9，用虚线偏移来控制画多少 */
+      stroke-dasharray: 596.9;
+      stroke-dashoffset: 0;
+      transition: stroke-dashoffset 0.3s linear, stroke 0.3s;
+    }
+
+    .time {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+    }
+
+    .time-number {
+      font-size: 44px;
+      font-weight: 500;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 1px;
+    }
+
+    .time-label {
+      color: #667085;
+      font-size: 13px;
+      margin-top: 4px;
+    }
+
+    /* 主控制按钮 */
+    .controls {
+      display: flex;
+      gap: 12px;
+      justify-content: center;
+    }
+
+    .controls button {
+      min-width: 120px;
+      padding: 11px 0;
+      border-radius: 8px;
+      font-size: 14px;
+      cursor: pointer;
+    }
+
+    #startBtn {
+      border: none;
+      background: #993c1d;
+      color: #ffffff;
+    }
+
+    #startBtn:hover {
+      background: #712b13;
+    }
+
+    #resetBtn {
+      border: 1px solid #d0d5dd;
+      background: #ffffff;
+      color: #475467;
+    }
+
+    #resetBtn:hover {
+      background: #f9fafb;
+    }
+
+    .stats {
+      margin-top: 24px;
+      padding-top: 20px;
+      border-top: 1px solid #e4e7ec;
+      color: #475467;
+      font-size: 14px;
+    }
+
+    .stats strong {
+      color: #993c1d;
+      font-size: 18px;
+    }
+
+    .tip {
+      margin-top: 16px;
+      color: #98a2b3;
+      font-size: 12px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>🍅 番茄钟</h1>
+    <p class="subtitle">专注 25 分钟，休息 5 分钟，循环前进</p>
+
+    <div class="card">
+      <div class="tabs">
+        <button class="active" data-mode="focus">专注 25 分钟</button>
+        <button data-mode="short">短休 5 分钟</button>
+        <button data-mode="long">长休 15 分钟</button>
+      </div>
+
+      <div class="timer">
+        <svg viewBox="0 0 220 220">
+          <circle class="track" cx="110" cy="110" r="95"></circle>
+          <circle class="progress" id="progressCircle" cx="110" cy="110" r="95"></circle>
+        </svg>
+        <div class="time">
+          <div class="time-number" id="timeNumber">25:00</div>
+          <div class="time-label" id="timeLabel">保持专注 💪</div>
+        </div>
+      </div>
+
+      <div class="controls">
+        <button id="startBtn">开始专注</button>
+        <button id="resetBtn">重置</button>
+      </div>
+
+      <div class="stats">
+        今天已完成 <strong id="tomatoCount">0</strong> 个番茄 🍅
+      </div>
+      <p class="tip">计数保存在浏览器里，每天自动清零</p>
+    </div>
+  </div>
+
+  <script>
+    // ========== 配置：三种模式的时长（单位：秒）==========
+    const DURATIONS = {
+      focus: 25 * 60,
+      short: 5 * 60,
+      long: 15 * 60
+    };
+
+    const LABELS = {
+      focus: "保持专注 💪",
+      short: "起来活动一下 ☕",
+      long: "好好休息一下 🌿"
+    };
+
+    const BUTTON_TEXT = {
+      focus: "开始专注",
+      short: "开始休息",
+      long: "开始休息"
+    };
+
+    // ========== 状态变量 ==========
+    let currentMode = "focus";   // 当前模式
+    let remaining = DURATIONS.focus; // 剩余秒数
+    let timerId = null;          // setInterval 的 ID，null 表示没在计时
+    let finishedToday = 0;       // 今天完成的番茄数
+
+    // ========== 找到页面元素 ==========
+    const timeNumber = document.getElementById("timeNumber");
+    const timeLabel = document.getElementById("timeLabel");
+    const progressCircle = document.getElementById("progressCircle");
+    const startBtn = document.getElementById("startBtn");
+    const resetBtn = document.getElementById("resetBtn");
+    const countEl = document.getElementById("tomatoCount");
+    const tabs = document.querySelectorAll(".tabs button");
+
+    const CIRCUMFERENCE = 596.9; // 圆环周长：2 * π * 95
+
+    // ========== 本地存储：按日期保存番茄数 ==========
+    function todayKey() {
+      const d = new Date();
+      // 格式：2026-11-26
+      return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+    }
+
+    function loadCount() {
+      const saved = localStorage.getItem("tomatos-" + todayKey());
+      finishedToday = saved ? Number(saved) : 0;
+      countEl.textContent = finishedToday;
+    }
+
+    function addTomato() {
+      finishedToday += 1;
+      localStorage.setItem("tomatos-" + todayKey(), finishedToday);
+      countEl.textContent = finishedToday;
+    }
+
+    // ========== 更新界面 ==========
+    function render() {
+      // 把秒数转成 mm:ss
+      const minutes = Math.floor(remaining / 60);
+      const seconds = remaining % 60;
+      timeNumber.textContent = String(minutes).padStart(2, "0") + ":" + String(seconds).padStart(2, "0");
+
+      // 更新圆环进度：剩余越少，offset 越大，圆环越短
+      const total = DURATIONS[currentMode];
+      const offset = CIRCUMFERENCE * (1 - remaining / total);
+      progressCircle.style.strokeDashoffset = offset;
+
+      // 专注模式橙色，休息模式绿色
+      progressCircle.style.stroke = currentMode === "focus" ? "#d85a30" : "#1d9e75";
+
+      // 让浏览器标签页也显示倒计时
+      document.title = timeNumber.textContent + " · " + LABELS[currentMode].slice(0, 2);
+    }
+
+    // ========== 计时逻辑 ==========
+    function start() {
+      if (timerId !== null) return; // 已经在计时了
+
+      // 每 1000 毫秒（1 秒）执行一次
+      timerId = setInterval(function () {
+        remaining -= 1;
+
+        if (remaining <= 0) {
+          finish();
+          return;
+        }
+
+        render();
+      }, 1000);
+
+      startBtn.textContent = "暂停 ⏸";
+    }
+
+    function pause() {
+      clearInterval(timerId);
+      timerId = null;
+      startBtn.textContent = "继续 ▶";
+    }
+
+    function reset() {
+      clearInterval(timerId);
+      timerId = null;
+      remaining = DURATIONS[currentMode];
+      startBtn.textContent = BUTTON_TEXT[currentMode];
+      render();
+    }
+
+    function finish() {
+      clearInterval(timerId);
+      timerId = null;
+
+      // 专注结束才算一个番茄，并自动切到休息
+      if (currentMode === "focus") {
+        addTomato();
+        switchMode("short");
+      } else {
+        // 休息结束自动切回专注
+        switchMode("focus");
+      }
+
+      // 用浏览器自带的声音提示（不需要额外文件）
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.frequency.value = 880;
+        osc.type = "sine";
+        gain.gain.setValueAtTime(0.3, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.5);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.5);
+      } catch (e) {
+        // 浏览器不支持声音就静音跳过
+      }
+    }
+
+    function switchMode(mode) {
+      currentMode = mode;
+      remaining = DURATIONS[mode];
+      timerId = null;
+      timeLabel.textContent = LABELS[mode];
+      startBtn.textContent = BUTTON_TEXT[mode];
+
+      // 更新按钮高亮状态
+      tabs.forEach(function (tab) {
+        tab.classList.toggle("active", tab.dataset.mode === mode);
+      });
+
+      render();
+    }
+
+    // ========== 绑定事件 ==========
+    startBtn.addEventListener("click", function () {
+      if (timerId === null) {
+        start();
+      } else {
+        pause();
+      }
+    });
+
+    resetBtn.addEventListener("click", reset);
+
+    tabs.forEach(function (tab) {
+      tab.addEventListener("click", function () {
+        switchMode(tab.dataset.mode);
+      });
+    });
+
+    // ========== 初始化 ==========
+    loadCount();
+    render();
+  </script>
+</body>
+</html>
